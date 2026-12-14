@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>K3s &amp; RKE2 — 2026 Wrapped</title>
+<meta name="description" content="A year-in-review look at the k3s and RKE2 Kubernetes distro ecosystems: commits, merged PRs, closed issues, and more.">
+<link rel="icon" href="data:,">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;700;900&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/style.css">
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+</head>
+<body>
+
+<header class="hero">
+  <div class="hero-bg" aria-hidden="true"></div>
+  <div class="hero-content">
+    <p class="eyebrow">THE YEAR IN KUBERNETES DISTROS</p>
+    <h1>K3s &amp; RKE2<br><span class="gradient-text">— Wrapped —</span></h1>
+    <p class="hero-sub" id="hero-sub">Loading the 2026 story so far…</p>
+    <a class="scroll-cue" href="#totals" aria-label="Scroll down">↓</a>
+  </div>
+</header>
+
+<main>
+
+  <section id="totals" class="panel">
+    <h2 class="panel-title">The ecosystem, by the numbers</h2>
+    <p class="panel-sub" id="totals-sub"></p>
+    <div class="stat-grid" id="totals-grid"></div>
+  </section>
+
+  <section class="panel alt">
+    <h2 class="panel-title">Commits, month by month</h2>
+    <p class="panel-sub">Every push to <code>main</code>/<code>master</code> across the tracked repos.</p>
+    <div class="chart-card">
+      <canvas id="commitsChart" height="110"></canvas>
+    </div>
+  </section>
+
+  <section class="panel">
+    <h2 class="panel-title">Pull requests merged</h2>
+    <p class="panel-sub">The steady drumbeat of shipped code.</p>
+    <div class="chart-card">
+      <canvas id="prsChart" height="110"></canvas>
+    </div>
+  </section>
+
+  <section class="panel alt">
+    <h2 class="panel-title">Issues closed</h2>
+    <p class="panel-sub">Bugs squashed, questions answered, requests resolved.</p>
+    <div class="chart-card">
+      <canvas id="issuesChart" height="110"></canvas>
+    </div>
+  </section>
+
+  <section class="panel">
+    <h2 class="panel-title">Need for speed: average time to merge</h2>
+    <p class="panel-sub">From PR open to merge, averaged across every merged PR this year.</p>
+    <div class="chart-card">
+      <canvas id="mergeTimeChart" height="140"></canvas>
+    </div>
+  </section>
+
+  <section class="panel alt">
+    <h2 class="panel-title">Top contributors</h2>
+    <p class="panel-sub">Most commits across the whole ecosystem (bots counted separately).</p>
+    <div class="two-col">
+      <div>
+        <h3 class="col-title">🏆 Humans</h3>
+        <ol class="leaderboard" id="human-leaderboard"></ol>
+      </div>
+      <div>
+        <h3 class="col-title">🤖 Bots</h3>
+        <ol class="leaderboard" id="bot-leaderboard"></ol>
+      </div>
+    </div>
+  </section>
+
+  <section class="panel fun-facts">
+    <h2 class="panel-title">Fun facts</h2>
+    <div class="stat-grid" id="fun-facts-grid"></div>
+  </section>
+
+  <section class="panel">
+    <h2 class="panel-title">Repo-by-repo breakdown</h2>
+    <div class="table-wrap">
+      <table id="repo-table">
+        <thead>
+          <tr>
+            <th>Repo</th>
+            <th>Commits</th>
+            <th>PRs merged</th>
+            <th>Avg merge time</th>
+            <th>Issues closed</th>
+            <th>Top committer</th>
+          </tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </section>
+
+</main>
+
+<footer>
+  <p>Generated <span id="generated-at"></span> from the GitHub GraphQL &amp; Search APIs. Covers
+    <code>k3s-io/k3s</code>, <code>rancher/rke2</code>, <code>k3s-io/helm-controller</code>,
+    <code>k3s-io/klipper-helm</code>, <code>k3s-io/k3s-upgrade</code>, <code>rancher/rke2-upgrade</code>,
+    <code>k3s-io/k3s-selinux</code>, <code>rancher/rke2-selinux</code>, <code>k3s-io/kine</code>.
+  </p>
+  <p class="made-by">Built by <a href="https://github.com/cwayne18" target="_blank" rel="noopener">@cwayne18</a> ·
+    <a href="https://github.com/cwayne18/distros-wrapped" target="_blank" rel="noopener">source</a></p>
+</footer>
+
+<script src="assets/app.js"></script>
+</body>
+</html>
