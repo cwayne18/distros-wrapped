@@ -18,6 +18,17 @@ Live at: https://cwayne18.github.io/distros-wrapped/
 - [rancher/rke2-selinux](https://github.com/rancher/rke2-selinux)
 - [k3s-io/kine](https://github.com/k3s-io/kine)
 
+## Methodology notes
+
+- **Commits** are counted across every branch in each repo (default branch +
+  all `release-*` branches), deduped by commit SHA, not just the default
+  branch. k3s and RKE2 backport fixes into many parallel release branches, so
+  counting only `main`/`master` badly undercounts real commit activity.
+- **Merged PRs** are split into "merged to the default branch" vs. "backported
+  to a release branch" (based on each PR's `baseRefName`), since a single
+  fix often lands as several separate merged PRs — one to the default branch
+  plus one backport PR per active release line.
+
 ## How it was built
 
 `collect.py` queries the GitHub GraphQL and Search APIs for the period covered

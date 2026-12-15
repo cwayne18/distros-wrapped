@@ -67,6 +67,47 @@ function stackedBarChart(canvasId, data, field, yLabel) {
   });
 }
 
+function prsSplitChart(data) {
+  const ctx = document.getElementById('prsChart');
+  const defaultByMonth = data.months.map(m =>
+    Object.values(data.repos).reduce((s, r) => s + (r.prs_default_by_month[m] || 0), 0));
+  const backportByMonth = data.months.map(m =>
+    Object.values(data.repos).reduce((s, r) => s + (r.prs_backport_by_month[m] || 0), 0));
+  new Chart(ctx, {
+    type: 'bar',
+    data: {
+      labels: data.months.map(monthLabel),
+      datasets: [
+        {
+          label: 'Merged to default branch',
+          data: defaultByMonth,
+          backgroundColor: REPO_COLORS[0],
+          borderColor: REPO_COLORS[0],
+          borderWidth: 1,
+        },
+        {
+          label: 'Backported to release branch',
+          data: backportByMonth,
+          backgroundColor: REPO_COLORS[4],
+          borderColor: REPO_COLORS[4],
+          borderWidth: 1,
+        },
+      ],
+    },
+    options: {
+      responsive: true,
+      plugins: {
+        legend: { position: 'bottom', labels: { boxWidth: 12, padding: 14 } },
+        tooltip: { mode: 'index', intersect: false },
+      },
+      scales: {
+        x: { stacked: true, grid: { display: false } },
+        y: { stacked: true, title: { display: true, text: 'PRs merged' } },
+      },
+    },
+  });
+}
+
 function mergeTimeChart(data) {
   const ctx = document.getElementById('mergeTimeChart');
   const repoNames = Object.keys(data.repos)
@@ -148,6 +189,16 @@ function renderFunFacts(data) {
 
   const busiestRepo = Object.entries(data.repos).sort((a, b) => b[1].total_commits - a[1].total_commits)[0];
 
+  let totalPRsAll = 0, totalBackports = 0;
+  for (const repo of Object.values(data.repos)) {
+    totalPRsAll += repo.total_prs_merged;
+    totalBackports += repo.total_prs_backport || 0;
+  }
+  const backportPct = totalPRsAll ? (100 * totalBackports / totalPRsAll) : 0;
+  const mostBackported = Object.entries(data.repos)
+    .filter(([, r]) => r.total_prs_merged > 0)
+    .sort((a, b) => (b[1].total_prs_backport / b[1].total_prs_merged) - (a[1].total_prs_backport / a[1].total_prs_merged))[0];
+
   const facts = [];
   if (fastest) {
     facts.push([`⚡ Fastest merge`, `<code>${fastest.repo}#${fastest.number}</code> merged in ${fmtHours(fastest.hours)} — "${escapeHtml(fastest.title)}"`]);
@@ -160,6 +211,12 @@ function renderFunFacts(data) {
     facts.push([`🏗️ Most active repo`, `<code>${busiestRepo[0]}</code> with ${fmtNum(busiestRepo[1].total_commits)} commits`]);
   }
   facts.push([`➕➖ Lines changed in merged PRs`, `+${fmtNum(totalAdd)} / −${fmtNum(totalDel)} across the ecosystem`]);
+  facts.push([`🔁 Backport rate`, `${backportPct.toFixed(0)}% of all merged PRs (${fmtNum(totalBackports)} of ${fmtNum(totalPRsAll)}) were backports into release branches, not merges to the default branch`]);
+  if (mostBackported) {
+    const [repoName, repoStats] = mostBackported;
+    const pct = 100 * repoStats.total_prs_backport / repoStats.total_prs_merged;
+    facts.push([`🍒 Most cherry-picked`, `<code>${repoName}</code> backported ${pct.toFixed(0)}% of its merged PRs (${fmtNum(repoStats.total_prs_backport)} of ${fmtNum(repoStats.total_prs_merged)}) into release branches`]);
+  }
 
   document.getElementById('fun-facts-grid').innerHTML = facts
     .map(([label, value]) => `<div class="stat-card"><div class="stat-label">${label}</div><div class="stat-value">${value}</div></div>`)
@@ -177,11 +234,13 @@ function renderTable(data) {
   const rows = Object.entries(data.repos).sort((a, b) => b[1].total_commits - a[1].total_commits);
   tbody.innerHTML = rows.map(([name, repo]) => {
     const top = repo.top_commit_authors.find(([login]) => !isBot(login)) || repo.top_commit_authors[0];
+    const backportPct = repo.total_prs_merged ? (100 * repo.total_prs_backport / repo.total_prs_merged) : 0;
     return `
       <tr>
         <td class="repo-name"><a href="https://github.com/${name}" target="_blank" rel="noopener">${name}</a></td>
         <td>${fmtNum(repo.total_commits)}</td>
         <td>${fmtNum(repo.total_prs_merged)}</td>
+        <td>${fmtNum(repo.total_prs_backport)} (${backportPct.toFixed(0)}%)</td>
         <td>${fmtHours(repo.avg_merge_hours)}</td>
         <td>${fmtNum(repo.total_issues_closed)}</td>
         <td>${top ? `${top[0]} (${top[1]})` : '—'}</td>
@@ -223,7 +282,7 @@ async function main() {
   ].join('');
 
   stackedBarChart('commitsChart', data, 'commits_by_month', 'Commits');
-  stackedBarChart('prsChart', data, 'prs_by_month', 'PRs merged');
+  prsSplitChart(data);
   stackedBarChart('issuesChart', data, 'issues_closed_by_month', 'Issues closed');
   mergeTimeChart(data);
   renderLeaderboards(data);

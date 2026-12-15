@@ -1,5 +1,14 @@
 #!/usr/bin/env python3
-"""Collect YTD-2026 stats for k3s/RKE2 ecosystem repos via GitHub GraphQL."""
+"""Collect YTD-2026 stats for k3s/RKE2 ecosystem repos via GitHub GraphQL.
+
+Commits are counted across *all* branches (deduped by commit SHA), not just
+the default branch, so totals are comparable to merged-PR counts -- these
+repos backport fixes into many parallel `release-1.XX` branches, and a
+default-branch-only commit count badly undercounts real activity relative to
+merged PRs. Each merged PR also records its `baseRefName` so we can split
+"merged straight to the default branch" from "backported to a release
+branch".
+"""
 import json
 import subprocess
 import sys
@@ -88,16 +97,36 @@ def months_in_period():
     return months
 
 
-COMMITS_QUERY = """
-query($owner:String!, $name:String!, $since:GitTimestamp!, $until:GitTimestamp!, $cursor:String) {
+DEFAULT_BRANCH_QUERY = """
+query($owner:String!, $name:String!) {
   repository(owner:$owner, name:$name) {
-    defaultBranchRef {
+    defaultBranchRef { name }
+  }
+}
+"""
+
+BRANCHES_QUERY = """
+query($owner:String!, $name:String!, $cursor:String) {
+  repository(owner:$owner, name:$name) {
+    refs(refPrefix:"refs/heads/", first:100, after:$cursor) {
+      pageInfo { hasNextPage endCursor }
+      nodes { name }
+    }
+  }
+}
+"""
+
+BRANCH_COMMITS_QUERY = """
+query($owner:String!, $name:String!, $qualifiedName:String!, $since:GitTimestamp!, $until:GitTimestamp!, $cursor:String) {
+  repository(owner:$owner, name:$name) {
+    ref(qualifiedName:$qualifiedName) {
       target {
         ... on Commit {
           history(since:$since, until:$until, first:100, after:$cursor) {
             totalCount
             pageInfo { hasNextPage endCursor }
             nodes {
+              oid
               committedDate
               author { user { login } name }
             }
@@ -122,6 +151,7 @@ query($q:String!, $cursor:String) {
         mergedAt
         additions
         deletions
+        baseRefName
         author { login }
       }
     }
@@ -138,16 +168,37 @@ query($q:String!) {
 """
 
 
-def fetch_commits(owner, name, since, until):
-    commits = []
+def fetch_default_branch(owner, name):
+    data = gql(DEFAULT_BRANCH_QUERY, {"owner": owner, "name": name})
+    ref = data["repository"]["defaultBranchRef"]
+    return ref["name"] if ref else "main"
+
+
+def list_branches(owner, name):
+    branches = []
     cursor = None
     while True:
-        data = gql(COMMITS_QUERY, {
-            "owner": owner, "name": name,
+        data = gql(BRANCHES_QUERY, {"owner": owner, "name": name, "cursor": cursor})
+        refs = data["repository"]["refs"]
+        branches.extend(n["name"] for n in refs["nodes"])
+        if refs["pageInfo"]["hasNextPage"]:
+            cursor = refs["pageInfo"]["endCursor"]
+        else:
+            break
+    return branches
+
+
+def fetch_branch_commits(owner, name, branch, since, until):
+    commits = []
+    cursor = None
+    qualified = f"refs/heads/{branch}"
+    while True:
+        data = gql(BRANCH_COMMITS_QUERY, {
+            "owner": owner, "name": name, "qualifiedName": qualified,
             "since": iso(since), "until": iso(until),
             "cursor": cursor,
         })
-        ref = data["repository"]["defaultBranchRef"]
+        ref = data["repository"]["ref"]
         if not ref:
             break
         hist = ref["target"]["history"]
@@ -156,6 +207,7 @@ def fetch_commits(owner, name, since, until):
             if n.get("author") and n["author"].get("user"):
                 login = n["author"]["user"]["login"]
             commits.append({
+                "oid": n["oid"],
                 "date": n["committedDate"],
                 "login": login or (n.get("author") or {}).get("name") or "unknown",
             })
@@ -164,6 +216,16 @@ def fetch_commits(owner, name, since, until):
         else:
             break
     return commits
+
+
+def fetch_commits_all_branches(owner, name, since, until):
+    """Fetch commits across every branch, deduped by commit SHA."""
+    branches = list_branches(owner, name)
+    seen = {}
+    for branch in branches:
+        for c in fetch_branch_commits(owner, name, branch, since, until):
+            seen.setdefault(c["oid"], c)
+    return list(seen.values())
 
 
 def fetch_merged_prs(owner, name, since, until):
@@ -206,8 +268,10 @@ def main():
     for owner, name in REPOS:
         full = f"{owner}/{name}"
         print(f"=== {full} ===", file=sys.stderr)
-        commits = fetch_commits(owner, name, PERIOD_START, NOW)
-        print(f"  commits: {len(commits)}", file=sys.stderr)
+
+        default_branch = fetch_default_branch(owner, name)
+        commits = fetch_commits_all_branches(owner, name, PERIOD_START, NOW)
+        print(f"  commits (all branches, deduped): {len(commits)}", file=sys.stderr)
 
         commits_by_month = defaultdict(int)
         author_commits = defaultdict(int)
@@ -225,12 +289,16 @@ def main():
         print(f"  merged PRs: {len(prs_all)}", file=sys.stderr)
 
         prs_by_month = defaultdict(int)
+        prs_default_by_month = defaultdict(int)
+        prs_backport_by_month = defaultdict(int)
         merge_hours = []
         author_prs = defaultdict(int)
         fastest = None
         slowest = None
         total_additions = 0
         total_deletions = 0
+        total_prs_default = 0
+        total_prs_backport = 0
         for pr in prs_all:
             created = datetime.fromisoformat(pr["createdAt"].replace("Z", "+00:00"))
             merged = datetime.fromisoformat(pr["mergedAt"].replace("Z", "+00:00"))
@@ -238,6 +306,13 @@ def main():
             merge_hours.append(hours)
             key = f"{merged.year}-{merged.month:02d}"
             prs_by_month[key] += 1
+            is_backport = pr.get("baseRefName") != default_branch
+            if is_backport:
+                prs_backport_by_month[key] += 1
+                total_prs_backport += 1
+            else:
+                prs_default_by_month[key] += 1
+                total_prs_default += 1
             login = (pr.get("author") or {}).get("login") or "unknown"
             author_prs[login] += 1
             total_additions += pr.get("additions") or 0
@@ -262,10 +337,15 @@ def main():
         result["repos"][full] = {
             "owner": owner,
             "name": name,
+            "default_branch": default_branch,
             "total_commits": len(commits),
             "commits_by_month": {k: commits_by_month.get(k, 0) for k in month_labels},
             "total_prs_merged": len(prs_all),
+            "total_prs_default": total_prs_default,
+            "total_prs_backport": total_prs_backport,
             "prs_by_month": {k: prs_by_month.get(k, 0) for k in month_labels},
+            "prs_default_by_month": {k: prs_default_by_month.get(k, 0) for k in month_labels},
+            "prs_backport_by_month": {k: prs_backport_by_month.get(k, 0) for k in month_labels},
             "avg_merge_hours": (sum(merge_hours) / len(merge_hours)) if merge_hours else None,
             "median_merge_hours": sorted(merge_hours)[len(merge_hours)//2] if merge_hours else None,
             "fastest_pr": fastest,

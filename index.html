@@ -33,7 +33,7 @@
 
   <section class="panel alt">
     <h2 class="panel-title">Commits, month by month</h2>
-    <p class="panel-sub">Every push to <code>main</code>/<code>master</code> across the tracked repos.</p>
+    <p class="panel-sub">Every commit across every branch (default + release branches), deduped by SHA.</p>
     <div class="chart-card">
       <canvas id="commitsChart" height="110"></canvas>
     </div>
@@ -41,7 +41,7 @@
 
   <section class="panel">
     <h2 class="panel-title">Pull requests merged</h2>
-    <p class="panel-sub">The steady drumbeat of shipped code.</p>
+    <p class="panel-sub">k3s and RKE2 backport fixes into many parallel <code>release-1.XX</code> branches — split out here as merges to the default branch vs. backports.</p>
     <div class="chart-card">
       <canvas id="prsChart" height="110"></canvas>
     </div>
@@ -92,6 +92,7 @@
             <th>Repo</th>
             <th>Commits</th>
             <th>PRs merged</th>
+            <th>Backports</th>
             <th>Avg merge time</th>
             <th>Issues closed</th>
             <th>Top committer</th>
